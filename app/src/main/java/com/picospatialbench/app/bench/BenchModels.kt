@@ -1,0 +1,279 @@
+package com.picospatialbench.app.bench
+
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.max
+import kotlin.math.min
+
+enum class DistancePreset(
+    val shortLabel: String,
+    val distanceMeters: Float,
+    val specimenDiameterMeters: Float,
+    val summary: String,
+) {
+    TABLETOP(
+        shortLabel = "Table 0.65m",
+        distanceMeters = 0.65f,
+        specimenDiameterMeters = 0.18f,
+        summary = "Shared Space tabletop ergonomics (board games, close hand interaction)",
+    ),
+    COCKPIT(
+        shortLabel = "Cockpit 1.25m",
+        distanceMeters = 1.25f,
+        specimenDiameterMeters = 0.30f,
+        summary = "Comfortable mixed-reality workspace reach & UI reading distance",
+    ),
+    WALL(
+        shortLabel = "Wall 2.20m",
+        distanceMeters = 2.20f,
+        specimenDiameterMeters = 0.52f,
+        summary = "Room-scale wall panels & large architectural visualization",
+    ),
+    HORIZON(
+        shortLabel = "Limit 4.80m",
+        distanceMeters = 4.80f,
+        specimenDiameterMeters = 1.05f,
+        summary = "Far-depth check near the ~5.5m PICO Emulator boundary",
+    ),
+}
+
+enum class SpecimenShape(val label: String) {
+    SPHERE("Sphere"),
+    GEM("Faceted Gem"),
+    TORUS("Torus Ring"),
+    CUBE("Metric Cube"),
+}
+
+enum class BenchBlendMode(val sdkName: String) {
+    OPAQUE("BlendingMode.OPAQUE"),
+    TRANSPARENT("BlendingMode.TRANSPARENT"),
+    ADD("BlendingMode.ADD"),
+}
+
+enum class MaterialPreset(
+    val label: String,
+    val metallic: Float,
+    val roughness: Float,
+    val opacity: Float,
+    val blending: BenchBlendMode,
+    val wireframe: Boolean,
+    val unlit: Boolean,
+    val colorHex: String,
+) {
+    CHROME(
+        label = "Chrome PBR",
+        metallic = 0.94f,
+        roughness = 0.08f,
+        opacity = 1.0f,
+        blending = BenchBlendMode.OPAQUE,
+        wireframe = false,
+        unlit = false,
+        colorHex = "#D6E4F0",
+    ),
+    GLASS(
+        label = "Cut Glass",
+        metallic = 0.16f,
+        roughness = 0.05f,
+        opacity = 0.36f,
+        blending = BenchBlendMode.TRANSPARENT,
+        wireframe = false,
+        unlit = false,
+        colorHex = "#38BDF8",
+    ),
+    HOLO_ADD(
+        label = "Holo Add",
+        metallic = 0.0f,
+        roughness = 0.20f,
+        opacity = 1.0f,
+        blending = BenchBlendMode.ADD,
+        wireframe = false,
+        unlit = true,
+        colorHex = "#22D3EE",
+    ),
+    WIREFRAME(
+        label = "Wireframe",
+        metallic = 0.0f,
+        roughness = 0.40f,
+        opacity = 1.0f,
+        blending = BenchBlendMode.ADD,
+        wireframe = true,
+        unlit = true,
+        colorHex = "#34D399",
+    ),
+    MATTE(
+        label = "Matte Clay",
+        metallic = 0.0f,
+        roughness = 0.86f,
+        opacity = 1.0f,
+        blending = BenchBlendMode.OPAQUE,
+        wireframe = false,
+        unlit = false,
+        colorHex = "#F59E0B",
+    ),
+}
+
+data class BenchConfig(
+    val distancePreset: DistancePreset = DistancePreset.COCKPIT,
+    val specimenShape: SpecimenShape = SpecimenShape.GEM,
+    val materialPreset: MaterialPreset = MaterialPreset.CHROME,
+    val metallic: Float = MaterialPreset.CHROME.metallic,
+    val roughness: Float = MaterialPreset.CHROME.roughness,
+    val opacity: Float = MaterialPreset.CHROME.opacity,
+    val localIblEnabled: Boolean = true,
+    val iblIntensityExponent: Float = 8.5f,
+    val rulerEnabled: Boolean = true,
+    val autoSpin: Boolean = true,
+    val userScale: Float = 1.0f,
+    val yawDeg: Float = 24f,
+    val pitchDeg: Float = 10f,
+)
+
+data class FramePacingSnapshot(
+    val fps: Float = 0f,
+    val lastFrameMs: Float = 0f,
+    val avgFrameMs: Float = 0f,
+    val maxSpikeMs: Float = 0f,
+    val late90HzCount: Int = 0,
+    val late60HzCount: Int = 0,
+    val totalFrames: Long = 0L,
+)
+
+data class GestureTelemetry(
+    val tapCount: Int = 0,
+    val dragEvents: Int = 0,
+    val scaleEvents: Int = 0,
+    val lastEventLabel: String = "Ready — tap, air-drag, or two-hand pinch specimen",
+    val lastDragDeltaCm: String = "0.0, 0.0 cm",
+    val currentScalePercent: Int = 100,
+)
+
+/**
+ * Pure-Kotlin rolling ECS frame-pacing & stutter diagnostics tracker (JVM-testable).
+ */
+class FramePacingTracker(private val windowSize: Int = 90) {
+    private val samplesMs = FloatArray(windowSize)
+    private var cursor = 0
+    private var count = 0
+    private var lastFrameMs = 0f
+    private var maxSpikeMs = 0f
+    private var late90Hz = 0
+    private var late60Hz = 0
+    private var totalFrames = 0L
+
+    @Synchronized
+    fun recordDeltaSeconds(dtSeconds: Float) {
+        if (!dtSeconds.isFinite() || dtSeconds <= 0f) return
+        val ms = (dtSeconds * 1000f).coerceIn(0.1f, 500f)
+        samplesMs[cursor] = ms
+        cursor = (cursor + 1) % windowSize
+        if (count < windowSize) count++
+
+        lastFrameMs = ms
+        totalFrames++
+        if (ms > maxSpikeMs) maxSpikeMs = ms
+        if (ms > 11.6f) late90Hz++
+        if (ms > 17.2f) late60Hz++
+    }
+
+    @Synchronized
+    fun snapshot(): FramePacingSnapshot {
+        if (count == 0) return FramePacingSnapshot()
+        var sum = 0f
+        for (i in 0 until count) sum += samplesMs[i]
+        val avg = sum / count
+        val fps = if (avg > 0.01f) 1000f / avg else 0f
+        return FramePacingSnapshot(
+            fps = fps,
+            lastFrameMs = lastFrameMs,
+            avgFrameMs = avg,
+            maxSpikeMs = maxSpikeMs,
+            late90HzCount = late90Hz,
+            late60HzCount = late60Hz,
+            totalFrames = totalFrames,
+        )
+    }
+
+    @Synchronized
+    fun reset() {
+        cursor = 0
+        count = 0
+        lastFrameMs = 0f
+        maxSpikeMs = 0f
+        late90Hz = 0
+        late60Hz = 0
+        totalFrames = 0L
+    }
+}
+
+/**
+ * Pure-Kotlin spatial ergonomics & gesture clamping math (JVM-testable).
+ */
+object SpatialBenchMath {
+    const val MIN_SCALE = 0.50f
+    const val MAX_SCALE = 2.00f
+    const val MIN_PITCH_DEG = -45f
+    const val MAX_PITCH_DEG = 45f
+
+    fun clampScale(scale: Float): Float = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+
+    fun clampPitch(pitchDeg: Float): Float = pitchDeg.coerceIn(MIN_PITCH_DEG, MAX_PITCH_DEG)
+
+    fun stepDamped(current: Float, target: Float, dt: Float, speed: Float = 8.0f): Float {
+        val alpha = min(1f, max(0f, dt.coerceIn(0f, 0.05f) * speed))
+        return current + (target - current) * alpha
+    }
+
+    /**
+     * Computes horizontal/vertical angular span (degrees) of an object of diameter D at distance Z.
+     */
+    fun angularSizeDegrees(diameterMeters: Float, distanceMeters: Float): Float {
+        if (diameterMeters <= 0f || distanceMeters <= 0.05f) return 0f
+        val halfAngleRad = atan2(diameterMeters * 0.5, distanceMeters.toDouble())
+        return (2.0 * halfAngleRad * 180.0 / PI).toFloat()
+    }
+}
+
+/**
+ * Generates ready-to-paste PICO Spatial SDK 6.3.4 Kotlin material & Mixed-Stage IBL setup snippets.
+ */
+object KotlinSnippetGenerator {
+    fun generate(config: BenchConfig): String {
+        val preset = config.materialPreset
+        val sb = StringBuilder()
+        sb.appendLine("// PICO Spatial SDK 6.3.4 — ${preset.label} (${config.distancePreset.shortLabel})")
+        if (preset.unlit) {
+            sb.appendLine("val material = UnlitMaterial.create(${preset.blending.sdkName}).apply {")
+            sb.appendLine("    setBaseColor(Color4.fromSRGBHex(\"${preset.colorHex}\"))")
+            if (preset.wireframe) {
+                sb.appendLine("    setPolygonFillMode(PolygonFillMode.LINE)")
+            }
+            sb.appendLine("    setDepthWrite(false)")
+            sb.appendLine("    setApplyToneMapping(false)")
+            sb.appendLine("}")
+        } else {
+            sb.appendLine("val material = PhysicallyBasedMaterial.create(${preset.blending.sdkName}).apply {")
+            sb.appendLine("    setBaseColor(Color4.fromSRGBHex(\"${preset.colorHex}\"))")
+            sb.appendLine("    setMetallic(${fmt(config.metallic)}f)")
+            sb.appendLine("    setRoughness(${fmt(config.roughness)}f)")
+            if (preset.blending == BenchBlendMode.TRANSPARENT) {
+                sb.appendLine("    setOpacity(${fmt(config.opacity)}f)")
+                sb.appendLine("    setCullingMode(MaterialCullingMode.NONE)")
+                sb.appendLine("    setDepthWrite(false)")
+            }
+            sb.appendLine("}")
+        }
+        sb.appendLine()
+        if (config.localIblEnabled && !preset.unlit) {
+            sb.appendLine("// Required in StageStyle.Mixed for crisp metallic/glass reflections:")
+            sb.appendLine("iblEntity.components.set(ImageBasedLightComponent(ImageBasedLightSource.Single(hdrTex), ${fmt(config.iblIntensityExponent)}f))")
+            sb.appendLine("targetEntity.components.set(EnvironmentLightingSettingsComponent(0.0f))")
+            sb.appendLine("targetEntity.components.set(ImageBasedLightReceiverComponent(iblEntity))")
+        } else {
+            sb.appendLine("// Local HDRI IBL disabled (or Unlit material active)")
+            sb.appendLine("targetEntity.components.set(EnvironmentLightingSettingsComponent(1.0f))")
+        }
+        return sb.toString().trimEnd()
+    }
+
+    private fun fmt(v: Float): String = String.format(java.util.Locale.US, "%.2f", v)
+}
