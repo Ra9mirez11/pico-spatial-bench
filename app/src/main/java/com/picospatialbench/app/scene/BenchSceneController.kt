@@ -74,6 +74,7 @@ class BenchSceneController {
     private var latestConfig: BenchConfig = BenchConfig()
     private var lastMaterialKey: String = ""
     private var lastShape: SpecimenShape? = null
+    private var lastIblExponent: Float = -1f
 
     fun attachToScene(parent: Entity, scope: CoroutineScope, initialConfig: BenchConfig) {
         stageRoot = parent
@@ -112,6 +113,7 @@ class BenchSceneController {
                     }
                     parent.addChild(iblEnt)
                     iblSourceEntity = iblEnt
+                    lastIblExponent = latestConfig.iblIntensityExponent
                     applyIblState(latestConfig)
                 }
             } catch (cancelled: CancellationException) {
@@ -407,20 +409,32 @@ class BenchSceneController {
 
     private fun applyIblState(config: BenchConfig) {
         val modelEnt = specimenModelEntity ?: return
-        val iblEnt = iblSourceEntity
+        val parent = stageRoot
         val cubemap = studioIblTexture
-        if (iblEnt != null && cubemap != null) {
-            iblEnt.components.set(
-                ImageBasedLightComponent(
-                    source = ImageBasedLightSource.Single(cubemap),
-                    intensityExponent = if (config.localIblEnabled) config.iblIntensityExponent else 0f,
-                ),
-            )
+
+        // Recreate IBL source only when intensityExponent actually changes (avoids Spatial SDK 0->N caching issue)
+        if (parent != null && cubemap != null && (iblSourceEntity == null || lastIblExponent != config.iblIntensityExponent)) {
+            iblSourceEntity?.destroy(false)
+            val freshIbl = Entity().apply {
+                setName("bench_studio_ibl_source")
+                components.set(
+                    ImageBasedLightComponent(
+                        source = ImageBasedLightSource.Single(cubemap),
+                        intensityExponent = config.iblIntensityExponent,
+                    ),
+                )
+            }
+            parent.addChild(freshIbl)
+            iblSourceEntity = freshIbl
+            lastIblExponent = config.iblIntensityExponent
         }
+
+        val iblEnt = iblSourceEntity
         if (config.localIblEnabled && iblEnt != null && !config.materialPreset.unlit) {
             modelEnt.components.set(EnvironmentLightingSettingsComponent(0.0f))
             modelEnt.components.set(ImageBasedLightReceiverComponent(iblEnt))
         } else {
+            modelEnt.components.remove(ImageBasedLightReceiverComponent::class.java)
             modelEnt.components.set(EnvironmentLightingSettingsComponent(1.0f))
         }
     }

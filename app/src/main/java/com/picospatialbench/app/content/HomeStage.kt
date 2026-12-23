@@ -132,9 +132,9 @@ fun HomeStage() {
         }
     }
 
-    val leftPanelSize = panelSize(500.dp, Dp.Unspecified)
-    val rightPanelSize = panelSize(520.dp, Dp.Unspecified)
-    val hudPanelSize = panelSize(620.dp, Dp.Unspecified)
+    val leftPanelSize = panelSize(472.dp, Dp.Unspecified)
+    val rightPanelSize = panelSize(486.dp, Dp.Unspecified)
+    val hudPanelSize = panelSize(590.dp, Dp.Unspecified)
 
     SpatialView(
         modifier = Modifier
@@ -267,23 +267,23 @@ fun HomeStage() {
 
             attachments.entity("bench_controls_left")?.let { panel ->
                 panel.components[TransformComponent::class.java]?.apply {
-                    setPosition(Vector3(-0.68f, 1.44f, -1.16f))
-                    setEulerAngles(EulerAngles(0f, 22f, 0f))
+                    setPosition(Vector3(-0.62f, 1.44f, -1.34f))
+                    setEulerAngles(EulerAngles(0f, 18f, 0f))
                 }
                 root.addChild(panel)
             }
 
             attachments.entity("bench_inspector_right")?.let { panel ->
                 panel.components[TransformComponent::class.java]?.apply {
-                    setPosition(Vector3(0.70f, 1.44f, -1.16f))
-                    setEulerAngles(EulerAngles(0f, -22f, 0f))
+                    setPosition(Vector3(0.64f, 1.44f, -1.34f))
+                    setEulerAngles(EulerAngles(0f, -18f, 0f))
                 }
                 root.addChild(panel)
             }
 
             attachments.entity("bench_hud_top")?.let { panel ->
                 panel.components[TransformComponent::class.java]?.apply {
-                    setPosition(Vector3(0f, 1.90f, -1.18f))
+                    setPosition(Vector3(0f, 1.88f, -1.28f))
                     setEulerAngles(EulerAngles(8f, 0f, 0f))
                 }
                 root.addChild(panel)
