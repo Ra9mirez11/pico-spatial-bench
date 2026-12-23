@@ -12,25 +12,25 @@ enum class DistancePreset(
     val summary: String,
 ) {
     TABLETOP(
-        shortLabel = "Table 0.65m",
+        shortLabel = "0.65m",
         distanceMeters = 0.65f,
         specimenDiameterMeters = 0.18f,
         summary = "Shared Space tabletop ergonomics (board games, close hand interaction)",
     ),
     COCKPIT(
-        shortLabel = "Cockpit 1.25m",
+        shortLabel = "1.25m",
         distanceMeters = 1.25f,
         specimenDiameterMeters = 0.30f,
         summary = "Comfortable mixed-reality workspace reach & UI reading distance",
     ),
     WALL(
-        shortLabel = "Wall 2.20m",
+        shortLabel = "2.20m",
         distanceMeters = 2.20f,
         specimenDiameterMeters = 0.52f,
         summary = "Room-scale wall panels & large architectural visualization",
     ),
     HORIZON(
-        shortLabel = "Limit 4.80m",
+        shortLabel = "4.80m",
         distanceMeters = 4.80f,
         specimenDiameterMeters = 1.05f,
         summary = "Far-depth check near the ~5.5m PICO Emulator boundary",
@@ -39,9 +39,9 @@ enum class DistancePreset(
 
 enum class SpecimenShape(val label: String) {
     SPHERE("Sphere"),
-    GEM("Faceted Gem"),
-    TORUS("Torus Ring"),
-    CUBE("Metric Cube"),
+    GEM("Gem"),
+    TORUS("Torus"),
+    CUBE("Cube"),
 }
 
 enum class BenchBlendMode(val sdkName: String) {
@@ -61,7 +61,7 @@ enum class MaterialPreset(
     val colorHex: String,
 ) {
     CHROME(
-        label = "Chrome PBR",
+        label = "Chrome",
         metallic = 0.94f,
         roughness = 0.08f,
         opacity = 1.0f,
@@ -71,7 +71,7 @@ enum class MaterialPreset(
         colorHex = "#D6E4F0",
     ),
     GLASS(
-        label = "Cut Glass",
+        label = "Glass",
         metallic = 0.16f,
         roughness = 0.05f,
         opacity = 0.36f,
@@ -81,7 +81,7 @@ enum class MaterialPreset(
         colorHex = "#38BDF8",
     ),
     HOLO_ADD(
-        label = "Holo Add",
+        label = "Holo",
         metallic = 0.0f,
         roughness = 0.20f,
         opacity = 1.0f,
@@ -91,7 +91,7 @@ enum class MaterialPreset(
         colorHex = "#22D3EE",
     ),
     WIREFRAME(
-        label = "Wireframe",
+        label = "Wire",
         metallic = 0.0f,
         roughness = 0.40f,
         opacity = 1.0f,
@@ -101,7 +101,7 @@ enum class MaterialPreset(
         colorHex = "#34D399",
     ),
     MATTE(
-        label = "Matte Clay",
+        label = "Matte",
         metallic = 0.0f,
         roughness = 0.86f,
         opacity = 1.0f,
@@ -150,10 +150,14 @@ data class GestureTelemetry(
 /**
  * Pure-Kotlin rolling ECS frame-pacing & stutter diagnostics tracker (JVM-testable).
  */
-class FramePacingTracker(private val windowSize: Int = 90) {
+class FramePacingTracker(
+    private val windowSize: Int = 90,
+    private val warmupFrames: Int = 0,
+) {
     private val samplesMs = FloatArray(windowSize)
     private var cursor = 0
     private var count = 0
+    private var skippedWarmup = 0
     private var lastFrameMs = 0f
     private var maxSpikeMs = 0f
     private var late90Hz = 0
@@ -163,6 +167,10 @@ class FramePacingTracker(private val windowSize: Int = 90) {
     @Synchronized
     fun recordDeltaSeconds(dtSeconds: Float) {
         if (!dtSeconds.isFinite() || dtSeconds <= 0f) return
+        if (skippedWarmup < warmupFrames) {
+            skippedWarmup++
+            return
+        }
         val ms = (dtSeconds * 1000f).coerceIn(0.1f, 500f)
         samplesMs[cursor] = ms
         cursor = (cursor + 1) % windowSize

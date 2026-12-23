@@ -15,7 +15,7 @@ import com.pico.spatial.core.math.Vector3
  * Shared singleton telemetry bridge between the native ECS FramePacingSystem and SpatialUI HUD.
  */
 object BenchRuntimeMetrics {
-    private val tracker = FramePacingTracker(windowSize = 90)
+    private val tracker = FramePacingTracker(windowSize = 90, warmupFrames = 8)
 
     fun recordDeltaSeconds(dt: Float) {
         tracker.recordDeltaSeconds(dt)

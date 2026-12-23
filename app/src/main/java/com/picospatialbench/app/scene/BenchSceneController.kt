@@ -140,7 +140,7 @@ class BenchSceneController {
         // Move subtle active depth marker ring on the ruler floor to match specimen Z distance
         specimenHighlightRing?.components?.get(TransformComponent::class.java)?.apply {
             setPosition(Vector3(0f, 1.06f, -config.distancePreset.distanceMeters))
-            val ringScale = (diameter * 1.45f).coerceIn(0.24f, 1.35f)
+            val ringScale = (diameter * 0.85f).coerceIn(0.18f, 0.95f)
             setScaleVector(Vector3(ringScale, 1f, ringScale))
         }
 
