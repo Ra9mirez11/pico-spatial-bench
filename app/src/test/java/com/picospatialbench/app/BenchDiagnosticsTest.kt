@@ -1,10 +1,12 @@
 package com.picospatialbench.app
 
 import com.picospatialbench.app.bench.BenchConfig
+import com.picospatialbench.app.bench.BenchCullMode
 import com.picospatialbench.app.bench.DistancePreset
 import com.picospatialbench.app.bench.FramePacingTracker
 import com.picospatialbench.app.bench.KotlinSnippetGenerator
 import com.picospatialbench.app.bench.MaterialPreset
+import com.picospatialbench.app.bench.SdkPitfallCatalog
 import com.picospatialbench.app.bench.SpatialBenchMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -74,10 +76,30 @@ class BenchDiagnosticsTest {
         val snippet = KotlinSnippetGenerator.generate(
             BenchConfig(
                 materialPreset = MaterialPreset.WIREFRAME,
+                cullMode = BenchCullMode.FRONT,
                 localIblEnabled = false,
             ),
         )
         assertTrue(snippet.contains("UnlitMaterial.create(BlendingMode.ADD)"))
         assertTrue(snippet.contains("PolygonFillMode.LINE"))
+        assertTrue(snippet.contains("MaterialCullingMode.FRONT"))
+    }
+
+    @Test
+    fun framePacingTracker_skipsColdStartupWarmupFrames() {
+        val tracker = FramePacingTracker(windowSize = 10, warmupFrames = 3)
+        repeat(3) { tracker.recordDeltaSeconds(0.450f) } // Cold launch spikes ignored
+        repeat(4) { tracker.recordDeltaSeconds(1f / 90f) }
+
+        val snap = tracker.snapshot()
+        assertEquals(4L, snap.totalFrames)
+        assertEquals(0, snap.late90HzCount)
+        assertTrue("Steady-state spike should exclude warmup", snap.maxSpikeMs < 12f)
+    }
+
+    @Test
+    fun sdkPitfallCatalog_containsAllCoreDiagnosticEntries() {
+        assertTrue(SdkPitfallCatalog.all.size >= 5)
+        assertTrue(SdkPitfallCatalog.all.all { it.symptom.isNotBlank() && it.rootCause.isNotBlank() && it.exactFix.isNotBlank() })
     }
 }

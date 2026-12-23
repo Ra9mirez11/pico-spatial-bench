@@ -20,14 +20,15 @@ Built to help PICO Spatial SDK developers diagnose the most common real-world mi
    - Wires three independent chained `Modifier.pointerInput` pipelines (`detectSpatialTapGesture`, `detectSpatialDragGesture`, `detectSpatialScaleGesture`) onto the 3D specimen.
    - Displays live event counters, exact 3D drag displacement in centimeters (`LocalPhysicalLengthConverter`), and pinch scale percentage — ideal for verifying emulator webcam hand tracking in seconds.
 
-3. **Dark Metallic / Flat PBR Meshes in `StageStyle.Mixed`:**
-   - Lets you toggle **Local Studio HDRI IBL ON/OFF** (`ImageBasedLightComponent` + `EnvironmentLightingSettingsComponent(0f)` + `ImageBasedLightReceiverComponent`) live on 4 procedural geometries (`Sphere`, `Faceted Gem`, `Torus Ring`, `Metric Cube`) and 5 material presets (`Chrome PBR`, `Cut Glass`, `Holo Add`, `Wireframe`, `Matte Clay`), with live metallic, roughness, and IBL intensity steppers.
+3. **Dark Metallic / Flat PBR Meshes & Invisible Inside-Out Meshes in `StageStyle.Mixed`:**
+   - Toggle **Local Studio HDRI IBL ON/OFF** (`ImageBasedLightComponent` + `EnvironmentLightingSettingsComponent(0f)` + `ImageBasedLightReceiverComponent`) and cycle **Backface Culling (`Cull: BACK / NONE / FRONT`)** live across 4 procedural geometries (`Sphere`, `Gem`, `Torus`, `Cube`) and 5 material presets (`Chrome`, `Glass`, `Holo`, `Wire`, `Matte`) with live metallic, roughness, and IBL steppers.
 
 4. **Spotting Micro-Stutter Hidden Behind a 90 FPS Average:**
-   - Registers a native ECS `FramePacingSystem` (`registerSystem<FramePacingSystem>()`) that tracks rolling FPS, average `dt` (ms), worst spike (`max ms`), and late-frame counts (`> 11.6 ms` for 90 Hz, `> 17.2 ms` for 60 Hz).
+   - Registers a native ECS `FramePacingSystem` (`registerSystem<FramePacingSystem>()`) with cold-launch warmup filtering that tracks rolling FPS, average `dt` (ms), worst steady-state spike (`max ms`), and late-frame counts (`> 11.6 ms` for 90 Hz, `> 17.2 ms` for 60 Hz).
 
-5. **Instant Kotlin SDK `6.3.4` Code Generator:**
-   - Generates copy-ready Kotlin code matching your currently tuned material + Mixed-Stage IBL setup, copying it to clipboard and printing it to `adb logcat -s PicoSpatialBench` for AI coding agents.
+5. **Interactive In-App `Fix Guide` + Instant Kotlin SDK `6.3.4` Code Generator:**
+   - Built-in **Fix Guide** tab explains symptom -> root cause -> exact SDK `6.3.4` fix for the top 5 spatial pitfalls directly inside the headset/emulator, backed by the full [PICO Spatial SDK 6.3.4 Troubleshooting Guide](docs/TROUBLESHOOTING.md).
+   - Generates copy-ready Kotlin code matching your currently tuned material, culling mode, and Mixed-Stage IBL setup — copying to clipboard and printing to `adb logcat -s PicoSpatialBench` for AI coding agents.
 
 ## Architecture (`app/src/main/java/com/picospatialbench/app/`)
 - `bench/BenchModels.kt` — Presets, pure-Kotlin `FramePacingTracker`, `SpatialBenchMath`, and `KotlinSnippetGenerator`.

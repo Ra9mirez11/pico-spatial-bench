@@ -34,11 +34,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.picospatialbench.app.bench.BenchConfig
+import com.picospatialbench.app.bench.BenchCullMode
 import com.picospatialbench.app.bench.DistancePreset
 import com.picospatialbench.app.bench.FramePacingSnapshot
 import com.picospatialbench.app.bench.GestureTelemetry
 import com.picospatialbench.app.bench.KotlinSnippetGenerator
 import com.picospatialbench.app.bench.MaterialPreset
+import com.picospatialbench.app.bench.SdkPitfallCatalog
 import com.picospatialbench.app.bench.SpatialBenchMath
 import com.picospatialbench.app.bench.SpecimenShape
 import com.picospatialbench.app.scene.BenchRuntimeMetrics
@@ -70,9 +72,10 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class InspectorTab(val label: String) {
-    GESTURES("Hand & Scale"),
-    PACING("Frame Pacing"),
-    SNIPPET("Kotlin 6.3.4"),
+    GESTURES("Gestures"),
+    PACING("Pacing"),
+    SNIPPET("Kotlin"),
+    FIXES("Fix Guide"),
 }
 
 private object BenchPalette {
@@ -103,6 +106,7 @@ fun HomeStage() {
 
     var config by remember { mutableStateOf(BenchConfig()) }
     var activeTab by remember { mutableStateOf(InspectorTab.GESTURES) }
+    var selectedPitfallId by remember { mutableStateOf(SdkPitfallCatalog.all.first().id) }
     var metrics by remember { mutableStateOf(FramePacingSnapshot()) }
     var gestures by remember { mutableStateOf(GestureTelemetry()) }
     var copyFeedback by remember { mutableStateOf<String?>(null) }
@@ -227,10 +231,12 @@ fun HomeStage() {
                 BenchInspectorPanel(
                     config = config,
                     activeTab = activeTab,
+                    selectedPitfallId = selectedPitfallId,
                     metrics = metrics,
                     gestures = gestures,
                     copyFeedback = copyFeedback,
                     onSelectTab = { activeTab = it },
+                    onSelectPitfall = { selectedPitfallId = it },
                     onResetMetrics = {
                         BenchRuntimeMetrics.reset()
                         metrics = FramePacingSnapshot()
@@ -476,30 +482,41 @@ private fun BenchControlPanel(
             }
         }
 
-        // 4. Live Local Studio HDRI IBL Toggle + 3D Ruler + Auto Spin
+        // 4. Live Local Studio HDRI IBL + Culling Mode + 3D Ruler + Auto Spin
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             BenchPillButton(
-                label = if (config.localIblEnabled) "Local IBL: ON" else "Local IBL: OFF",
+                label = if (config.localIblEnabled) "IBL: ON" else "IBL: OFF",
                 selected = config.localIblEnabled,
                 accent = BenchPalette.emeraldAccent,
-                modifier = Modifier.weight(1.25f),
+                modifier = Modifier.weight(1f),
                 onClick = { onUpdateConfig(config.copy(localIblEnabled = !config.localIblEnabled)) },
             )
             BenchPillButton(
-                label = if (config.rulerEnabled) "3D Ruler: ON" else "3D Ruler: OFF",
+                label = config.cullMode.label,
+                selected = config.cullMode != BenchCullMode.BACK,
+                accent = BenchPalette.amberAccent,
+                modifier = Modifier.weight(1.1f),
+                onClick = {
+                    val values = BenchCullMode.entries
+                    val next = values[(values.indexOf(config.cullMode) + 1) % values.size]
+                    onUpdateConfig(config.copy(cullMode = next))
+                },
+            )
+            BenchPillButton(
+                label = if (config.rulerEnabled) "Ruler: ON" else "Ruler: OFF",
                 selected = config.rulerEnabled,
                 accent = BenchPalette.cyanAccent,
                 modifier = Modifier.weight(1f),
                 onClick = { onUpdateConfig(config.copy(rulerEnabled = !config.rulerEnabled)) },
             )
             BenchPillButton(
-                label = if (config.autoSpin) "Spin: ON" else "Spin: OFF",
+                label = if (config.autoSpin) "Spin" else "Paused",
                 selected = config.autoSpin,
-                accent = BenchPalette.amberAccent,
-                modifier = Modifier.weight(0.85f),
+                accent = BenchPalette.cyanAccent,
+                modifier = Modifier.weight(0.8f),
                 onClick = { onUpdateConfig(config.copy(autoSpin = !config.autoSpin)) },
             )
         }
@@ -541,10 +558,12 @@ private fun BenchControlPanel(
 private fun BenchInspectorPanel(
     config: BenchConfig,
     activeTab: InspectorTab,
+    selectedPitfallId: String,
     metrics: FramePacingSnapshot,
     gestures: GestureTelemetry,
     copyFeedback: String?,
     onSelectTab: (InspectorTab) -> Unit,
+    onSelectPitfall: (String) -> Unit,
     onResetMetrics: () -> Unit,
     onCopySnippet: (String) -> Unit,
 ) {
@@ -601,7 +620,7 @@ private fun BenchInspectorPanel(
                         color = BenchPalette.cyanAccent,
                     )
                     Text(
-                        text = "Taps: ${gestures.tapCount}   ·   Drag events: ${gestures.dragEvents}   ·   Pinch scales: ${gestures.scaleEvents}",
+                        text = "[${if (gestures.tapCount > 0) "PASS" else "WAIT"}] Tap: ${gestures.tapCount}  ·  [${if (gestures.dragEvents > 0) "PASS" else "WAIT"}] Drag: ${gestures.dragEvents}  ·  [${if (gestures.scaleEvents > 0) "PASS" else "WAIT"}] Pinch: ${gestures.scaleEvents}",
                         style = PicoTheme.typography.bodyMedium,
                         color = BenchPalette.textPrimary,
                     )
@@ -611,7 +630,7 @@ private fun BenchInspectorPanel(
                         color = BenchPalette.emeraldAccent,
                     )
                     Text(
-                        text = "Last 3D drag delta: ${gestures.lastDragDeltaCm} · User scale: ${gestures.currentScalePercent}%",
+                        text = "Last 3D drag delta: ${gestures.lastDragDeltaCm} · Scale: ${gestures.currentScalePercent}% · Tip: chain separate Modifier.pointerInput blocks per gesture.",
                         style = PicoTheme.typography.bodySmall,
                         color = BenchPalette.textSecondary,
                     )
@@ -735,6 +754,50 @@ private fun BenchInspectorPanel(
                             color = BenchPalette.emeraldAccent,
                         )
                     }
+                }
+            }
+
+            InspectorTab.FIXES -> {
+                val entry = SdkPitfallCatalog.all.firstOrNull { it.id == selectedPitfallId }
+                    ?: SdkPitfallCatalog.all.first()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    SdkPitfallCatalog.all.forEach { item ->
+                        BenchPillButton(
+                            label = item.shortTitle,
+                            selected = item.id == entry.id,
+                            accent = BenchPalette.amberAccent,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onSelectPitfall(item.id) },
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(BenchPalette.cardFill)
+                        .border(1.dp, BenchPalette.cardBorder, RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Symptom: ${entry.symptom}",
+                        style = PicoTheme.typography.bodySmall,
+                        color = BenchPalette.roseAccent,
+                    )
+                    Text(
+                        text = "Why it happens: ${entry.rootCause}",
+                        style = PicoTheme.typography.bodySmall,
+                        color = BenchPalette.textSecondary,
+                    )
+                    Text(
+                        text = "SDK 6.3.4 Fix: ${entry.exactFix}",
+                        style = PicoTheme.typography.bodySmall,
+                        color = BenchPalette.emeraldAccent,
+                    )
                 }
             }
         }

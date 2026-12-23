@@ -50,6 +50,60 @@ enum class BenchBlendMode(val sdkName: String) {
     ADD("BlendingMode.ADD"),
 }
 
+enum class BenchCullMode(val label: String, val sdkName: String) {
+    BACK("Cull: BACK", "MaterialCullingMode.BACK"),
+    NONE("Cull: NONE", "MaterialCullingMode.NONE"),
+    FRONT("Cull: FRONT", "MaterialCullingMode.FRONT"),
+}
+
+data class SdkPitfallEntry(
+    val id: String,
+    val shortTitle: String,
+    val symptom: String,
+    val rootCause: String,
+    val exactFix: String,
+)
+
+object SdkPitfallCatalog {
+    val all: List<SdkPitfallEntry> = listOf(
+        SdkPitfallEntry(
+            id = "ibl",
+            shortTitle = "Dark PBR",
+            symptom = "Metallic or glass PBR meshes look black/flat plastic in StageStyle.Mixed.",
+            rootCause = "StageStyle.Mixed disables default skybox IBL so passthrough lighting doesn't clash.",
+            exactFix = "Attach a local ImageBasedLightComponent (.hdr) + set EnvironmentLightingSettingsComponent(0f) + ImageBasedLightReceiverComponent(iblEntity) recursively.",
+        ),
+        SdkPitfallEntry(
+            id = "gestures",
+            shortTitle = "Gestures",
+            symptom = "Tap, air-drag, or pinch-scale never fires in emulator or headset.",
+            rootCause = "Missing InteractableComponent + CollisionComponent, or calling multiple detectSpatial*Gesture functions inside one Modifier.pointerInput block (they are mutually exclusive).",
+            exactFix = "Add InteractableComponent + CollisionComponent(ShapeResource) and chain separate Modifier.pointerInput blocks for Tap, Drag, and Scale. Close Zoom/OBS before emulator webcam tracking.",
+        ),
+        SdkPitfallEntry(
+            id = "cull",
+            shortTitle = "5.5m / Cull",
+            symptom = "360° panorama sphere is invisible from inside or clips out in the emulator.",
+            rootCause = "Default MaterialCullingMode.BACK hides inner sphere faces, and PICO Emulator clips far geometry beyond ~5.5 meters.",
+            exactFix = "Set MaterialCullingMode.NONE (or FRONT for inward spheres) and keep panorama radius <= 5.0m (red ticks on the 3D ruler).",
+        ),
+        SdkPitfallEntry(
+            id = "stutter",
+            shortTitle = "Stutter",
+            symptom = "Micro-stutters or FrmLate spikes even when average FPS reads 90 FPS.",
+            rootCause = "Driving 3D transforms via Compose state every frame causes recomposition + GC spikes; recreating MeshResource/Material leaks GPU memory.",
+            exactFix = "Drive 3D motion in a native ECS System (registerSystem), throttle HUD state polling to 4 Hz, and call .toGlobal() on reused resources.",
+        ),
+        SdkPitfallEntry(
+            id = "tests",
+            shortTitle = "Tests/API",
+            symptom = "JVM unit tests throw NoClassDefFoundError or backgroundMaterial fails to compile.",
+            rootCause = "Spatial SDK Component/Vector3 classes load native Android runtime hooks unavailable on host JVM; backgroundMaterial requires explicit enable & style args.",
+            exactFix = "Keep testable physics/math in primitive-only pure Kotlin objects, and use Modifier.backgroundMaterial(enable = true, style = Material.Regular).",
+        ),
+    )
+}
+
 enum class MaterialPreset(
     val label: String,
     val metallic: Float,
@@ -121,6 +175,7 @@ data class BenchConfig(
     val opacity: Float = MaterialPreset.CHROME.opacity,
     val localIblEnabled: Boolean = true,
     val iblIntensityExponent: Float = 8.5f,
+    val cullMode: BenchCullMode = BenchCullMode.BACK,
     val rulerEnabled: Boolean = true,
     val autoSpin: Boolean = true,
     val userScale: Float = 1.0f,
@@ -255,6 +310,7 @@ object KotlinSnippetGenerator {
             if (preset.wireframe) {
                 sb.appendLine("    setPolygonFillMode(PolygonFillMode.LINE)")
             }
+            sb.appendLine("    setCullingMode(${config.cullMode.sdkName})")
             sb.appendLine("    setDepthWrite(false)")
             sb.appendLine("    setApplyToneMapping(false)")
             sb.appendLine("}")
@@ -265,9 +321,9 @@ object KotlinSnippetGenerator {
             sb.appendLine("    setRoughness(${fmt(config.roughness)}f)")
             if (preset.blending == BenchBlendMode.TRANSPARENT) {
                 sb.appendLine("    setOpacity(${fmt(config.opacity)}f)")
-                sb.appendLine("    setCullingMode(MaterialCullingMode.NONE)")
                 sb.appendLine("    setDepthWrite(false)")
             }
+            sb.appendLine("    setCullingMode(${config.cullMode.sdkName})")
             sb.appendLine("}")
         }
         sb.appendLine()

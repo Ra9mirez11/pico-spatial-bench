@@ -2,6 +2,7 @@ package com.picospatialbench.app.scene
 
 import com.picospatialbench.app.bench.BenchBlendMode
 import com.picospatialbench.app.bench.BenchConfig
+import com.picospatialbench.app.bench.BenchCullMode
 import com.picospatialbench.app.bench.SpatialBenchMath
 import com.picospatialbench.app.bench.SpecimenShape
 import com.pico.spatial.core.ecs.CollisionComponent
@@ -431,6 +432,11 @@ class BenchSceneController {
             BenchBlendMode.TRANSPARENT -> BlendingMode.TRANSPARENT
             BenchBlendMode.ADD -> BlendingMode.ADD
         }
+        val cull = when (config.cullMode) {
+            BenchCullMode.BACK -> MaterialCullingMode.BACK
+            BenchCullMode.NONE -> MaterialCullingMode.NONE
+            BenchCullMode.FRONT -> MaterialCullingMode.FRONT
+        }
         val color = Color4.fromSRGBHex(preset.colorHex)
         return if (preset.unlit) {
             UnlitMaterial.create(blend).apply {
@@ -438,7 +444,7 @@ class BenchSceneController {
                 if (preset.wireframe) {
                     setPolygonFillMode(PolygonFillMode.LINE)
                 }
-                setCullingMode(MaterialCullingMode.NONE)
+                setCullingMode(cull)
                 setDepthWrite(false)
                 setApplyToneMapping(false)
                 toGlobal()
@@ -448,9 +454,9 @@ class BenchSceneController {
                 setBaseColor(color)
                 setMetallic(config.metallic.coerceIn(0f, 1f))
                 setRoughness(config.roughness.coerceIn(0.02f, 1f))
+                setCullingMode(cull)
                 if (blend == BlendingMode.TRANSPARENT) {
                     setOpacity(config.opacity.coerceIn(0.12f, 1f))
-                    setCullingMode(MaterialCullingMode.NONE)
                     setDepthWrite(false)
                 }
                 toGlobal()
@@ -459,5 +465,5 @@ class BenchSceneController {
     }
 
     private fun buildMaterialKey(config: BenchConfig): String =
-        "${config.materialPreset.name}|${(config.metallic * 100).toInt()}|${(config.roughness * 100).toInt()}|${(config.opacity * 100).toInt()}"
+        "${config.materialPreset.name}|${config.cullMode.name}|${(config.metallic * 100).toInt()}|${(config.roughness * 100).toInt()}|${(config.opacity * 100).toInt()}"
 }
