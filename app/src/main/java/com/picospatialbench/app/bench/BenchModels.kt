@@ -37,7 +37,8 @@ enum class DistancePreset(
     ),
 }
 
-enum class SpecimenShape(val label: String) {
+enum class SpecimenShape(val label: String, val isGlbAsset: Boolean = false) {
+    SHADER_BALL("Ball", isGlbAsset = true),
     SPHERE("Sphere"),
     GEM("Gem"),
     TORUS("Torus"),
@@ -115,7 +116,7 @@ enum class MaterialPreset(
     val colorHex: String,
 ) {
     CHROME(
-        label = "Chrome",
+        label = "Metal",
         metallic = 0.94f,
         roughness = 0.08f,
         opacity = 1.0f,
@@ -168,7 +169,7 @@ enum class MaterialPreset(
 
 data class BenchConfig(
     val distancePreset: DistancePreset = DistancePreset.COCKPIT,
-    val specimenShape: SpecimenShape = SpecimenShape.GEM,
+    val specimenShape: SpecimenShape = SpecimenShape.SHADER_BALL,
     val materialPreset: MaterialPreset = MaterialPreset.CHROME,
     val metallic: Float = MaterialPreset.CHROME.metallic,
     val roughness: Float = MaterialPreset.CHROME.roughness,
@@ -301,8 +302,28 @@ object SpatialBenchMath {
  */
 object KotlinSnippetGenerator {
     fun generate(config: BenchConfig): String {
-        val preset = config.materialPreset
         val sb = StringBuilder()
+        if (config.specimenShape.isGlbAsset) {
+            sb.appendLine("// PICO Spatial SDK 6.3.4 — GLB PBR + Recursive Mixed-Stage IBL (${config.distancePreset.shortLabel})")
+            sb.appendLine("val glb = Entity.loadSuspend(\"asset://models/studio_shader_ball.glb\")")
+            sb.appendLine("fun bindIblTree(e: Entity, ibl: Entity) {")
+            if (config.localIblEnabled) {
+                sb.appendLine("    e.components.set(EnvironmentLightingSettingsComponent(0.0f))")
+                sb.appendLine("    e.components.set(ImageBasedLightReceiverComponent(ibl))")
+            } else {
+                sb.appendLine("    e.components.remove(ImageBasedLightReceiverComponent::class.java)")
+                sb.appendLine("    e.components.set(EnvironmentLightingSettingsComponent(1.0f))")
+            }
+            sb.appendLine("    e.getChildren().forEach { bindIblTree(it, ibl) }")
+            sb.appendLine("}")
+            if (config.localIblEnabled) {
+                sb.appendLine("iblEnt.components.set(ImageBasedLightComponent(ImageBasedLightSource.Single(hdr), ${fmt(config.iblIntensityExponent)}f))")
+            }
+            sb.appendLine("bindIblTree(glb, iblEnt)")
+            return sb.toString().trimEnd()
+        }
+
+        val preset = config.materialPreset
         sb.appendLine("// PICO Spatial SDK 6.3.4 — ${preset.label} (${config.distancePreset.shortLabel})")
         if (preset.unlit) {
             sb.appendLine("val material = UnlitMaterial.create(${preset.blending.sdkName}).apply {")

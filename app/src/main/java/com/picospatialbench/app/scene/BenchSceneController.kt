@@ -50,6 +50,7 @@ class BenchSceneController {
     private var stageRoot: Entity? = null
     private var specimenRoot: Entity? = null
     private var specimenModelEntity: Entity? = null
+    private var shaderBallEntity: Entity? = null
     private var specimenHighlightRing: Entity? = null
     private var rulerRoot: Entity? = null
     private var iblSourceEntity: Entity? = null
@@ -116,6 +117,22 @@ class BenchSceneController {
                     lastIblExponent = latestConfig.iblIntensityExponent
                     applyIblState(latestConfig)
                 }
+
+                val loadedShaderBall = runCatching {
+                    Entity.loadSuspend("asset://models/studio_shader_ball.glb")
+                }.getOrNull()
+                if (loadedShaderBall != null) {
+                    loadedShaderBall.setName("bench_studio_shader_ball_glb")
+                    // Center base-resting GLB (Y in 0..1) around local specimenRoot origin [0, 0, 0]
+                    loadedShaderBall.components[TransformComponent::class.java]?.apply {
+                        setPosition(Vector3(0f, -0.50f, 0f))
+                        setScaleVector(Vector3(1.08f, 1.08f, 1.08f))
+                    }
+                    specimenRoot?.addChild(loadedShaderBall)
+                    shaderBallEntity = loadedShaderBall
+                    syncActiveSpecimenVisibility(latestConfig)
+                    applyIblState(latestConfig)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -152,15 +169,18 @@ class BenchSceneController {
         if (matKey != lastMaterialKey || lastShape != config.specimenShape) {
             lastMaterialKey = matKey
             lastShape = config.specimenShape
-            val mesh = specimenMeshes[config.specimenShape]
-            if (mesh != null) {
-                val newMat = createSpecimenMaterial(config)
-                specimenModelEntity?.components?.set(ModelComponent(mesh, newMat))
-                activeSpecimenMaterial?.close()
-                activeSpecimenMaterial = newMat
+            if (!config.specimenShape.isGlbAsset) {
+                val mesh = specimenMeshes[config.specimenShape]
+                if (mesh != null) {
+                    val newMat = createSpecimenMaterial(config)
+                    specimenModelEntity?.components?.set(ModelComponent(mesh, newMat))
+                    activeSpecimenMaterial?.close()
+                    activeSpecimenMaterial = newMat
+                }
             }
         }
 
+        syncActiveSpecimenVisibility(config)
         applyIblState(config)
     }
 
@@ -200,6 +220,7 @@ class BenchSceneController {
         setupJob = null
 
         specimenModelEntity?.destroy(false); specimenModelEntity = null
+        shaderBallEntity?.destroy(true); shaderBallEntity = null
         specimenRoot?.destroy(false); specimenRoot = null
         specimenHighlightRing?.destroy(false); specimenHighlightRing = null
         rulerRoot?.destroy(true); rulerRoot = null
@@ -391,13 +412,13 @@ class BenchSceneController {
             )
         }
 
-        val mesh = specimenMeshes[config.specimenShape] ?: return
+        val initialMesh = specimenMeshes[config.specimenShape] ?: specimenMeshes[SpecimenShape.GEM] ?: return
         val mat = createSpecimenMaterial(config)
         activeSpecimenMaterial = mat
         lastMaterialKey = buildMaterialKey(config)
         lastShape = config.specimenShape
 
-        val modelEnt = ModelEntity(mesh, mat).apply {
+        val modelEnt = ModelEntity(initialMesh, mat).apply {
             setName("bench_specimen_mesh")
         }
         root.addChild(modelEnt)
@@ -405,10 +426,27 @@ class BenchSceneController {
 
         specimenRoot = root
         specimenModelEntity = modelEnt
+        syncActiveSpecimenVisibility(config)
+    }
+
+    private fun syncActiveSpecimenVisibility(config: BenchConfig) {
+        val showGlb = config.specimenShape.isGlbAsset && shaderBallEntity != null
+        shaderBallEntity?.enabled = showGlb
+        specimenModelEntity?.enabled = !showGlb
+    }
+
+    private fun applyIblTree(entity: Entity, iblEnt: Entity?, enableIbl: Boolean) {
+        if (enableIbl && iblEnt != null) {
+            entity.components.set(EnvironmentLightingSettingsComponent(0.0f))
+            entity.components.set(ImageBasedLightReceiverComponent(iblEnt))
+        } else {
+            entity.components.remove(ImageBasedLightReceiverComponent::class.java)
+            entity.components.set(EnvironmentLightingSettingsComponent(1.0f))
+        }
+        entity.getChildren().forEach { child -> applyIblTree(child, iblEnt, enableIbl) }
     }
 
     private fun applyIblState(config: BenchConfig) {
-        val modelEnt = specimenModelEntity ?: return
         val parent = stageRoot
         val cubemap = studioIblTexture
 
@@ -430,13 +468,10 @@ class BenchSceneController {
         }
 
         val iblEnt = iblSourceEntity
-        if (config.localIblEnabled && iblEnt != null && !config.materialPreset.unlit) {
-            modelEnt.components.set(EnvironmentLightingSettingsComponent(0.0f))
-            modelEnt.components.set(ImageBasedLightReceiverComponent(iblEnt))
-        } else {
-            modelEnt.components.remove(ImageBasedLightReceiverComponent::class.java)
-            modelEnt.components.set(EnvironmentLightingSettingsComponent(1.0f))
-        }
+        val enableProceduralIbl = config.localIblEnabled && iblEnt != null && !config.materialPreset.unlit
+        specimenModelEntity?.let { applyIblTree(it, iblEnt, enableProceduralIbl) }
+        val enableGlbIbl = config.localIblEnabled && iblEnt != null
+        shaderBallEntity?.let { applyIblTree(it, iblEnt, enableGlbIbl) }
     }
 
     private fun createSpecimenMaterial(config: BenchConfig): Material {

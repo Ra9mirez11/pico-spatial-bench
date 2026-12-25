@@ -8,7 +8,9 @@ import com.picospatialbench.app.bench.KotlinSnippetGenerator
 import com.picospatialbench.app.bench.MaterialPreset
 import com.picospatialbench.app.bench.SdkPitfallCatalog
 import com.picospatialbench.app.bench.SpatialBenchMath
+import com.picospatialbench.app.bench.SpecimenShape
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,6 +62,7 @@ class BenchDiagnosticsTest {
         val snippet = KotlinSnippetGenerator.generate(
             BenchConfig(
                 distancePreset = DistancePreset.COCKPIT,
+                specimenShape = SpecimenShape.GEM,
                 materialPreset = MaterialPreset.CHROME,
                 localIblEnabled = true,
                 iblIntensityExponent = 9.0f,
@@ -75,6 +78,7 @@ class BenchDiagnosticsTest {
     fun kotlinSnippetGenerator_generatesWireframeUnlitSnippetWhenSelected() {
         val snippet = KotlinSnippetGenerator.generate(
             BenchConfig(
+                specimenShape = SpecimenShape.TORUS,
                 materialPreset = MaterialPreset.WIREFRAME,
                 cullMode = BenchCullMode.FRONT,
                 localIblEnabled = false,
@@ -83,6 +87,27 @@ class BenchDiagnosticsTest {
         assertTrue(snippet.contains("UnlitMaterial.create(BlendingMode.ADD)"))
         assertTrue(snippet.contains("PolygonFillMode.LINE"))
         assertTrue(snippet.contains("MaterialCullingMode.FRONT"))
+    }
+
+    @Test
+    fun kotlinSnippetGenerator_emitsRecursiveGlbIblHelperForShaderBall() {
+        val snippet = KotlinSnippetGenerator.generate(
+            BenchConfig(
+                specimenShape = SpecimenShape.SHADER_BALL,
+                localIblEnabled = true,
+                iblIntensityExponent = 8.5f,
+            ),
+        )
+        assertTrue(snippet.contains("Entity.loadSuspend(\"asset://models/studio_shader_ball.glb\")"))
+        assertTrue(snippet.contains("e.getChildren().forEach { bindIblTree(it, ibl) }"))
+        assertTrue(snippet.contains("ImageBasedLightReceiverComponent(ibl)"))
+    }
+
+    @Test
+    fun specimenShape_distinguishesGlbAssetFromProceduralMeshes() {
+        assertTrue(SpecimenShape.SHADER_BALL.isGlbAsset)
+        assertFalse(SpecimenShape.SPHERE.isGlbAsset)
+        assertFalse(SpecimenShape.GEM.isGlbAsset)
     }
 
     @Test

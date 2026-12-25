@@ -431,9 +431,13 @@ private fun BenchControlPanel(
             }
         }
 
-        // 2. Specimen Mesh Selector
+        // 2. Specimen Mesh Selector (2K PBR Lookdev GLB + 4 Procedural Meshes)
         Text(
-            text = "2. Calibration Specimen Geometry",
+            text = if (config.specimenShape.isGlbAsset) {
+                "2. Specimen · 2K PBR Lookdev Shader Ball (GLB)"
+            } else {
+                "2. Calibration Specimen Geometry (live shader)"
+            },
             style = PicoTheme.typography.labelLarge,
             color = BenchPalette.textSecondary,
         )

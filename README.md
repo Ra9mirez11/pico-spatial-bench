@@ -6,9 +6,9 @@ Built to help PICO Spatial SDK developers diagnose the most common real-world mi
 
 ## Live Emulator Previews (PICO Emulator 6.3.1 — 1920x1080 Spatial Captures)
 
-| Mixed-Stage Calibration Ruler + Chrome PBR (Local HDRI IBL ON) | Live Frame-Pacing Telemetry & Kotlin SDK 6.3.4 Code Export |
-|---|---|
-| ![Calibration Ruler & Chrome PBR](docs/screenshots/bench_01_calibration_ibl.png) | ![Frame Pacing & Kotlin Export](docs/screenshots/bench_02_pacing_snippet.png) |
+| 2K PBR Lookdev Shader Ball GLB + Recursive Mixed-Stage IBL | Calibration Ruler + Procedural Chrome PBR | Frame-Pacing Telemetry & Kotlin SDK 6.3.4 Export |
+|---|---|---|
+| ![2K PBR Lookdev Shader Ball](docs/screenshots/bench_03_lookdev_shader_ball.png) | ![Calibration Ruler & Chrome PBR](docs/screenshots/bench_01_calibration_ibl.png) | ![Frame Pacing & Kotlin Export](docs/screenshots/bench_02_pacing_snippet.png) |
 
 ## Developer Problems Solved
 
@@ -21,7 +21,8 @@ Built to help PICO Spatial SDK developers diagnose the most common real-world mi
    - Displays live event counters, exact 3D drag displacement in centimeters (`LocalPhysicalLengthConverter`), and pinch scale percentage — ideal for verifying emulator webcam hand tracking in seconds.
 
 3. **Dark Metallic / Flat PBR Meshes & Invisible Inside-Out Meshes in `StageStyle.Mixed`:**
-   - Toggle **Local Studio HDRI IBL ON/OFF** (`ImageBasedLightComponent` + `EnvironmentLightingSettingsComponent(0f)` + `ImageBasedLightReceiverComponent`) and cycle **Backface Culling (`Cull: BACK / NONE / FRONT`)** live across 4 procedural geometries (`Sphere`, `Gem`, `Torus`, `Cube`) and 5 material presets (`Chrome`, `Glass`, `Holo`, `Wire`, `Matte`) with live metallic, roughness, and IBL steppers.
+   - Includes a studio-grade multi-material **2K PBR Lookdev Shader Ball** (`assets/models/studio_shader_ball.glb` — matte ceramic cutaway shell, dark titanium collar, brushed copper core, cyan calibration ring) loaded via `Entity.loadSuspend("asset://models/studio_shader_ball.glb")` with live recursive `ImageBasedLightReceiverComponent` tree binding (`IBL: ON / OFF`).
+   - Also cycle **Backface Culling (`Cull: BACK / NONE / FRONT`)** live across 4 procedural geometries (`Sphere`, `Gem`, `Torus`, `Cube`) and 5 material presets (`Metal`, `Glass`, `Holo`, `Wire`, `Matte`) with live metallic, roughness, and IBL steppers.
 
 4. **Spotting Micro-Stutter Hidden Behind a 90 FPS Average:**
    - Registers a native ECS `FramePacingSystem` (`registerSystem<FramePacingSystem>()`) with cold-launch warmup filtering that tracks rolling FPS, average `dt` (ms), worst steady-state spike (`max ms`), and late-frame counts (`> 11.6 ms` for 90 Hz, `> 17.2 ms` for 60 Hz).
